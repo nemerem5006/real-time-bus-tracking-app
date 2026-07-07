@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metroville Transit Tracker & Route Optimizer</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            dark: {
+              100: '#1E293B',
+              200: '#0F172A',
+              300: '#080C14'
+            },
+            accent: '#6366F1'
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <!-- Custom Styles stylesheet -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="h-full flex flex-col bg-[#080C14] text-slate-100 antialiased overflow-hidden select-none">
+  <!-- ALERT BILLBOARD MARQUEE -->
+  <div class="w-full h-8 bg-indigo-950/90 text-indigo-200 border-b border-indigo-500/20 flex items-center marquee-container shrink-0 z-30">
+    <div class="marquee-content flex" id="alert-marquee-text">
+      <span class="mr-16 flex items-center gap-2 text-sm">
+        <i class="fas fa-check-circle text-emerald-400"></i>
+        <span>Metroville live transit grid is running normally. Welcome!</span>
+      </span>
+    </div>
+  </div>
+  <!-- MAIN APP CONTAINER -->
+  <div class="flex-1 flex overflow-hidden relative">
+    <!-- SIDEBAR (DESKTOP) -->
+    <aside class="hidden md:flex flex-col w-64 border-r border-white/5 bg-[#0E1322]/80 backdrop-blur-md shrink-0 justify-between py-6 px-4 z-20">
+      <div class="space-y-6">
+        <!-- Logo Header -->
+        <div class="flex items-center gap-3 px-2">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/20 animate-pulse">
+            <i class="fas fa-bus-alt text-lg text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-md font-bold text-white tracking-wide font-display leading-tight">Metroville</h1>
+            <div class="text-[10px] text-indigo-400 uppercase tracking-widest font-semibold flex items-center gap-1">
+              <span class="live-dot"></span> Smart Transit
+            </div>
+          </div>
+        </div>
+        <!-- Navigation Links -->
+        <nav class="space-y-1">
+          <a href="#" data-target="dashboard-view" class="nav-link nav-link-active flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/[0.03] text-slate-400 hover:text-white transition-all">
+            <i class="fas fa-chart-line w-5 text-center"></i>
+            <span>Dashboard</span>
+          </a>
+          <a href="#" data-target="map-view" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/[0.03] text-slate-400 hover:text-white transition-all">
+            <i class="fas fa-map-marked-alt w-5 text-center"></i>
+            <span>Live Tracker Map</span>
+          </a>
+          <a href="#" data-target="optimizer-view" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/[0.03] text-slate-400 hover:text-white transition-all">
+            <i class="fas fa-route w-5 text-center"></i>
+            <span>Route Optimizer</span>
+          </a>
+          <a href="#" data-target="schedules-view" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/[0.03] text-slate-400 hover:text-white transition-all">
+            <i class="fas fa-clock w-5 text-center"></i>
+            <span>Schedules & Lines</span>
+          </a>
+          <a href="#" data-target="admin-view" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/[0.03] text-slate-400 hover:text-white transition-all">
+            <i class="fas fa-sliders-h w-5 text-center"></i>
+            <span>Admin Console</span>
+          </a>
+        </nav>
+      </div>
+      <!-- Footer system metrics status -->
+      <div class="px-2 pt-4 border-t border-white/5 text-[11px] text-slate-500 space-y-1.5">
+        <div class="flex justify-between">
+          <span>Simulation Engine</span>
+          <span class="text-emerald-400 font-semibold uppercase">ONLINE</span>
+        </div>
+        <div class="flex justify-between">
+          <span>Telemetry Refresh</span>
+          <span>Every 2.5s</span>
+        </div>
+      </div>
+    </aside>
+    <!-- CONTENT DISPLAY FRAME -->
+    <main class="flex-1 flex flex-col overflow-y-auto pb-16 md:pb-0 relative z-10">
+      <!-- ==========================================
+         VIEW 1: DASHBOARD VIEW (ACTIVE BY DEFAULT)
+         ========================================== -->
+      <section id="dashboard-view" class="page-view active p-4 md:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto w-full">
+        <!-- Dashboard Header -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h2 class="text-2xl md:text-3xl font-extrabold text-white font-display tracking-tight text-gradient">Transit Operations Dashboard</h2>
+            <p class="text-sm text-slate-400 mt-1">Real-time status overview, analytics, and service diagnostics for the Metroville Transit Network.</p>
+          </div>
+          <div class="flex items-center gap-3 bg-slate-900/60 border border-white/5 rounded-lg px-4 py-2 text-xs text-slate-300">
+            <span class="live-dot"></span>
+            <span>Live Grid Status Reactivity Enabled</span>
+          </div>
+        </div>
+        <!-- Metric Grid -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass-panel p-4.5 rounded-xl border border-white/5 flex flex-col justify-between h-28">
+            <div class="flex items-center justify-between text-slate-400">
+              <span class="text-xs uppercase tracking-wider font-semibold">Active Fleet</span>
+              <i class="fas fa-bus text-indigo-400 text-lg"></i>
+            </div>
+            <div class="flex items-baseline gap-1.5 mt-2">
+              <span class="text-2xl md:text-3xl font-black text-white" id="dash-active-count">0</span>
+              <span class="text-xs text-slate-500">/ <span id="dash-total-count">0</span> running</span>
+            </div>
+          </div>
+          <div class="glass-panel p-4.5 rounded-xl border border-white/5 flex flex-col justify-between h-28">
+            <div class="flex items-center justify-between text-slate-400">
+              <span class="text-xs uppercase tracking-wider font-semibold">System Delay Avg</span>
+              <i class="fas fa-clock text-cyan-400 text-lg"></i>
+            </div>
+            <div class="flex items-baseline gap-1.5 mt-2">
+              <span class="text-2xl md:text-3xl font-black text-white" id="dash-avg-eta">0 min</span>
+              <span class="text-xs text-slate-500">delay margin</span>
+            </div>
+          </div>
+          <div class="glass-panel p-4.5 rounded-xl border border-white/5 flex flex-col justify-between h-28">
+            <div class="flex items-center justify-between text-slate-400">
+              <span class="text-xs uppercase tracking-wider font-semibold">Overall Transit Load</span>
+              <i class="fas fa-users text-emerald-400 text-lg"></i>
+            </div>
+            <div class="flex items-baseline gap-1.5 mt-2">
+              <span class="text-2xl md:text-3xl font-black text-white" id="dash-sys-load">0%</span>
+              <span class="text-xs text-slate-500">average capacity</span>
+            </div>
+          </div>
+          <div class="glass-panel p-4.5 rounded-xl border border-white/5 flex flex-col justify-between h-28">
+            <div class="flex items-center justify-between text-slate-400">
+              <span class="text-xs uppercase tracking-wider font-semibold">Active Alerts</span>
+              <i class="fas fa-exclamation-triangle text-amber-400 text-lg"></i>
+            </div>
+            <div class="flex items-baseline gap-1.5 mt-2">
+              <span class="text-2xl md:text-3xl font-black text-white" id="dash-alert-count">0</span>
+              <span class="text-xs text-slate-500">bulletins</span>
+            </div>
+          </div>
+        </div>
+        <!-- Dashboard Layout Split -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Left Column (Fleet Status and Quick Actions) -->
+          <div class="lg:col-span-2 space-y-6">
+            <div class="space-y-4">
+              <div class="flex justify-between items-center">
+                <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display">Active Vehicles Status</h3>
+                <span class="text-[10px] text-slate-500 uppercase">Updates telemetry live</span>
+              </div>
+              
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="dash-fleet-grid">
+                <!-- Fleet cards injected dynamically -->
+              </div>
+            </div>
+            <!-- Quick Dispatch Actions -->
+            <div class="glass-panel p-5 rounded-xl border border-white/5 space-y-4">
+              <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display flex items-center gap-2">
+                <i class="fas fa-bolt text-indigo-400"></i> Quick Dispatch Actions
+              </h3>
+              <p class="text-xs text-slate-400">Instantly trigger system incidents and modifications on the fly without entering the administrative console panel.</p>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <button id="quick-action-weather" class="text-xs bg-slate-900/60 hover:bg-indigo-600/20 hover:border-indigo-500/50 border border-white/5 text-slate-300 hover:text-white py-2.5 px-3 rounded-lg transition-all flex flex-col items-center justify-center gap-1.5 font-semibold">
+                  <i class="fas fa-cloud-sun text-indigo-400 text-base"></i>
+                  <span>Toggle Weather</span>
+                </button>
+                <button id="quick-action-traffic" class="text-xs bg-slate-900/60 hover:bg-indigo-600/20 hover:border-indigo-500/50 border border-white/5 text-slate-300 hover:text-white py-2.5 px-3 rounded-lg transition-all flex flex-col items-center justify-center gap-1.5 font-semibold">
+                  <i class="fas fa-traffic-light text-cyan-400 text-base"></i>
+                  <span>Add Delay</span>
+                </button>
+                <button id="quick-action-disruption" class="text-xs bg-slate-900/60 hover:bg-rose-950/40 hover:bg-rose-900/20 hover:border-rose-500/50 border border-white/5 text-slate-300 hover:text-rose-400 py-2.5 px-3 rounded-lg transition-all flex flex-col items-center justify-center gap-1.5 font-semibold">
+                  <i class="fas fa-tools text-rose-400 text-base"></i>
+                  <span>Inc. Breakdown</span>
+                </button>
+                <button id="quick-action-reset" class="text-xs bg-slate-900/60 hover:bg-emerald-950/40 hover:bg-emerald-900/20 hover:border-emerald-500/50 border border-white/5 text-slate-300 hover:text-emerald-400 py-2.5 px-3 rounded-lg transition-all flex flex-col items-center justify-center gap-1.5 font-semibold">
+                  <i class="fas fa-sync text-emerald-400 text-base"></i>
+                  <span>Reset Network</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <!-- Right Column (Performance Charts and Service Bulletins) -->
+          <div class="space-y-6">
+            <!-- System Load Analytics Chart Card -->
+            <div class="glass-panel p-5 rounded-xl border border-white/5 space-y-4">
+              <div class="flex justify-between items-center">
+                <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display">System Load Trend</h3>
+                <span class="text-[10px] text-emerald-400 font-semibold uppercase tracking-widest flex items-center gap-1">
+                  <span class="live-dot"></span> Live telemetry
+                </span>
+              </div>
+              <div class="h-32 flex items-end justify-between gap-1.5 pt-4" id="dashboard-load-chart">
+                <!-- Bar columns injected dynamically via app.js representing system passenger volumes -->
+              </div>
+              <div class="flex justify-between text-[9px] text-slate-500 font-medium px-1 border-t border-white/5 pt-2">
+                <span>08:00</span>
+                <span>10:00</span>
+                <span>12:00</span>
+                <span>14:00</span>
+                <span>16:00</span>
+                <span>18:00</span>
+                <span>Now</span>
+              </div>
+            </div>
+            <!-- Service bulletins -->
+            <div class="space-y-4">
+              <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display">Service Bulletins</h3>
+              <div class="space-y-3" id="dash-alerts-list">
+                <!-- Bulletins injected dynamically -->
+              </div>
+            </div>
+            <!-- Optimization Card -->
+            <div class="glass-panel p-5 rounded-xl border border-white/5 relative overflow-hidden">
+              <div class="absolute right-0 bottom-0 translate-x-4 translate-y-4 text-indigo-500/10 text-9xl font-black">
+                MT
+              </div>
+              <h3 class="text-sm font-bold text-white mb-2 relative z-10">Route Optimization</h3>
+              <p class="text-xs text-slate-400 leading-relaxed mb-4 relative z-10">
+                Our dynamic graph routing solver utilizes custom travel cost indices reflecting real-time traffic speeds, localized rain delays, and operational bus failures. Try searching for routes on the map.
+              </p>
+              <button onclick="document.querySelector('.nav-link[data-target=optimizer-view]').click()" class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2 px-4 rounded transition relative z-10 shadow-lg shadow-indigo-600/15">
+                Optimize Transit Path
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- ==========================================
+         VIEW 2: LIVE MAP VIEW
+         ========================================== -->
+      <section id="map-view" class="page-view h-full w-full relative flex">
+        <!-- Interactive Map Element -->
+        <div id="leaflet-map-container" class="absolute inset-0 w-full h-full z-0"></div>
+        <!-- Float Floating Controls (Map drawer overlay) -->
+        <div class="absolute top-4 left-4 z-10 pointer-events-none hidden md:block max-w-sm w-full">
+          <div class="glass-panel p-4 rounded-xl border border-white/5 pointer-events-auto space-y-3">
+            <div class="flex items-center gap-2">
+              <i class="fas fa-map-marked-alt text-indigo-400"></i>
+              <h3 class="text-sm font-bold text-white">Live Tracking Grid</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Click stop circles or vehicle flags to view detailed schedule overlays, capacity logs, and driver reports in real time.
+            </p>
+            <div class="flex flex-wrap gap-1.5 pt-1.5 border-t border-white/5">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold text-white" style="background-color: #F43F5E;">R101 Line</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold text-white" style="background-color: #3B82F6;">B202 Line</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold text-white" style="background-color: #10B981;">G303 Line</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold text-white" style="background-color: #F59E0B;">Y404 Line</span>
+            </div>
+          </div>
+        </div>
+        <!-- Bus Telemetry Details Side Panel (Selected Marker Inspector) -->
+        <div class="absolute right-4 top-4 bottom-4 w-80 glass-panel border border-white/5 rounded-xl z-10 flex flex-col hidden overflow-hidden shadow-2xl transition-all duration-300" id="map-inspector">
+          <!-- Inspector Header -->
+          <div class="p-4 border-b border-white/5 flex justify-between items-center bg-slate-950/30">
+            <div class="flex items-center gap-2.5">
+              <i class="fas fa-satellite-dish text-emerald-400 animate-pulse"></i>
+              <h3 class="font-bold text-white text-sm" id="inspect-title">Bus Details</h3>
+            </div>
+            <button onclick="document.getElementById('map-inspector').classList.add('hidden')" class="text-slate-400 hover:text-white focus:outline-none">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+          
+          <!-- Inspector Body -->
+          <div class="flex-1 overflow-y-auto p-4 space-y-5">
+            <!-- Line Name -->
+            <div>
+              <div class="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Active Line Name</div>
+              <div class="text-sm font-semibold text-white mt-0.5" id="inspect-route-name">Red Line</div>
+            </div>
+            <!-- Stats grid -->
+            <div class="grid grid-cols-2 gap-3 pt-3 border-t border-white/5">
+              <div>
+                <div class="text-[10px] text-slate-500 uppercase tracking-wider">Telemetry Speed</div>
+                <div class="text-lg font-bold text-white mt-0.5" id="inspect-speed">32 km/h</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-500 uppercase tracking-wider">Driver Name</div>
+                <div class="text-sm font-bold text-white mt-0.5 truncate" id="inspect-driver">Marcus Vance</div>
+              </div>
+            </div>
+            <!-- Capacity details -->
+            <div class="pt-3 border-t border-white/5 space-y-2">
+              <div class="flex justify-between items-center text-xs">
+                <span class="text-slate-400">Occupancy Rate</span>
+                <span class="font-semibold text-white" id="inspect-occupancy">12/55 pax</span>
+              </div>
+              <span id="inspect-status" class="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-500/20 text-emerald-300">Seats Available</span>
+            </div>
+            <!-- Route Stop Sequence Checklist -->
+            <div class="pt-4 border-t border-white/5 space-y-2">
+              <div class="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Live Route Sequence</div>
+              <ul class="space-y-0.5 mt-1.5" id="inspect-stops-list">
+                <!-- Injected dynamically -->
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- ==========================================
+         VIEW 3: ROUTE OPTIMIZER VIEW
+         ========================================== -->
+      <section id="optimizer-view" class="page-view p-4 md:p-6 lg:p-8 space-y-6 max-w-5xl mx-auto w-full">
+        <!-- Header -->
+        <div>
+          <h2 class="text-2xl md:text-3xl font-extrabold text-white font-display tracking-tight text-gradient">Dynamic Route Optimizer</h2>
+          <p class="text-sm text-slate-400 mt-1">Compare routes, bypass simulated delays, and find optimal connections using live transit networks.</p>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <!-- Search Form -->
+          <div class="glass-panel p-5 rounded-xl border border-white/5 space-y-4">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display mb-2 flex items-center gap-2">
+              <i class="fas fa-search-location text-indigo-400"></i>
+              Optimize Journey
+            </h3>
+            
+            <!-- Origin Stop -->
+            <div class="space-y-1.5">
+              <label for="opt-origin" class="text-xs text-slate-400 font-semibold uppercase">Starting Station</label>
+              <select id="opt-origin" class="w-full glass-input text-sm">
+                <option value="central">Central Grand Terminal</option>
+                <option value="innovation">Innovation Hub (Tech Park)</option>
+                <option value="gateway">Gateway Junction</option>
+                <option value="airport">Airport Express Terminal</option>
+                <option value="plaza">Grand Plaza Mall</option>
+                <option value="university">University Campus</option>
+                <option value="marina">Coastal Marina & Waterfront</option>
+                <option value="heights">Sunset Heights Suburbs</option>
+              </select>
+            </div>
+            <!-- Destination Stop -->
+            <div class="space-y-1.5">
+              <label for="opt-destination" class="text-xs text-slate-400 font-semibold uppercase">Destination Station</label>
+              <select id="opt-destination" class="w-full glass-input text-sm">
+                <option value="airport">Airport Express Terminal</option>
+                <option value="central">Central Grand Terminal</option>
+                <option value="innovation">Innovation Hub (Tech Park)</option>
+                <option value="gateway">Gateway Junction</option>
+                <option value="plaza">Grand Plaza Mall</option>
+                <option value="university">University Campus</option>
+                <option value="marina">Coastal Marina & Waterfront</option>
+                <option value="heights">Sunset Heights Suburbs</option>
+              </select>
+            </div>
+            <!-- Optimization Criteria Radio buttons -->
+            <div class="space-y-2 pt-2">
+              <label class="text-xs text-slate-400 font-semibold uppercase">Routing Priorities</label>
+              <div class="space-y-2">
+                <label class="flex items-center gap-3 text-sm text-slate-300 cursor-pointer">
+                  <input type="radio" name="opt-criteria" value="fastest" checked class="w-4 h-4 text-indigo-600 border-white/10 bg-slate-900 focus:ring-indigo-500" />
+                  <div>
+                    <div class="font-medium text-white text-xs">Fastest Time</div>
+                    <div class="text-[10px] text-slate-500">Calculates travel times factoring traffic and weather delays.</div>
+                  </div>
+                </label>
+                <label class="flex items-center gap-3 text-sm text-slate-300 cursor-pointer">
+                  <input type="radio" name="opt-criteria" value="shortest" class="w-4 h-4 text-indigo-600 border-white/10 bg-slate-900 focus:ring-indigo-500" />
+                  <div>
+                    <div class="font-medium text-white text-xs">Shortest Distance</div>
+                    <div class="text-[10px] text-slate-500">Minimizes physical distance between stops.</div>
+                  </div>
+                </label>
+                <label class="flex items-center gap-3 text-sm text-slate-300 cursor-pointer">
+                  <input type="radio" name="opt-criteria" value="transfers" class="w-4 h-4 text-indigo-600 border-white/10 bg-slate-900 focus:ring-indigo-500" />
+                  <div>
+                    <div class="font-medium text-white text-xs">Least Transfers</div>
+                    <div class="text-[10px] text-slate-500">Avoids bus transfers and boarding steps.</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+            <!-- Action Button -->
+            <button id="opt-find-route" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg text-sm transition shadow-lg shadow-indigo-600/10 flex justify-center items-center gap-2">
+              <i class="fas fa-calculator"></i> Calculate Route
+            </button>
+          </div>
+          <!-- Optimization Results Panel -->
+          <div class="lg:col-span-2 glass-panel p-5 rounded-xl border border-white/5 min-h-[300px]">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display mb-4">Journey Plan details</h3>
+            
+            <div id="optimization-results" class="text-slate-400 text-sm">
+              <div class="flex flex-col items-center justify-center p-8 text-center border border-dashed border-white/10 rounded-lg">
+                <i class="fas fa-route text-slate-600 text-4xl mb-3"></i>
+                <div class="text-white font-medium">No calculation active</div>
+                <p class="text-xs text-slate-500 mt-1 max-w-xs">Select your origin and destination stops in the left panel to generate step-by-step route directions.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- ==========================================
+         VIEW 4: SCHEDULES & ROUTES VIEW
+         ========================================== -->
+      <section id="schedules-view" class="page-view p-4 md:p-6 lg:p-8 space-y-6 max-w-6xl mx-auto w-full">
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h2 class="text-2xl md:text-3xl font-extrabold text-white font-display tracking-tight text-gradient">Schedules & Lines</h2>
+            <p class="text-sm text-slate-400 mt-1">Live updates, routes lists, active passenger counts, and scheduled ETA indices.</p>
+          </div>
+          
+          <!-- Search input -->
+          <div class="relative w-full md:w-64">
+            <i class="fas fa-search absolute left-3 top-3.5 text-slate-500 text-sm"></i>
+            <input type="text" id="sched-search" placeholder="Search line name or code..." class="w-full glass-input pl-10 py-2.5 text-xs" />
+          </div>
+        </div>
+        <!-- Schedule Table -->
+        <div class="glass-panel rounded-xl border border-white/5 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-900/60 border-b border-white/5 text-[11px] font-bold text-slate-400 uppercase tracking-widest">
+                  <th class="px-4 py-3">Route / Code</th>
+                  <th class="px-4 py-3">Origin / Destination</th>
+                  <th class="px-4 py-3 text-center">Next Arrival (Central)</th>
+                  <th class="px-4 py-3 text-center">Active Buses</th>
+                  <th class="px-4 py-3 text-right">Service Status</th>
+                </tr>
+              </thead>
+              <tbody id="schedules-tbody" class="divide-y divide-white/5">
+                <!-- Rows injected dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <!-- ==========================================
+         VIEW 5: ADMIN CONTROLS VIEW
+         ========================================== -->
+      <section id="admin-view" class="page-view p-4 md:p-6 lg:p-8 space-y-6 max-w-5xl mx-auto w-full">
+        <!-- Header -->
+        <div>
+          <h2 class="text-2xl md:text-3xl font-extrabold text-white font-display tracking-tight text-gradient">Operations Admin Control</h2>
+          <p class="text-sm text-slate-400 mt-1">Inject transit delays, simulate bus breakdowns, modify weather grids, and push alerts to billboards.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Simulation variables Card -->
+          <div class="glass-panel p-5 rounded-xl border border-white/5 space-y-5">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display flex items-center gap-2">
+              <i class="fas fa-cloud-sun text-indigo-400"></i> Environmental Delays
+            </h3>
+            <p class="text-xs text-slate-400">
+              Modifying these elements updates route optimization calculations immediately. Busses will move slower on the live tracking map.
+            </p>
+            <!-- Weather Grid Selector -->
+            <div class="space-y-2">
+              <label for="admin-weather" class="text-xs font-semibold text-slate-400 uppercase">Weather Delays</label>
+              <select id="admin-weather" class="w-full glass-input text-sm">
+                <option value="clear">Clear Skies (Normal speed)</option>
+                <option value="rain">Heavy Rainfall (+25% travel duration)</option>
+                <option value="snow">Snowstorm gridlock (+60% travel duration)</option>
+              </select>
+            </div>
+            <!-- Traffic Slider -->
+            <div class="space-y-2">
+              <div class="flex justify-between items-center text-xs">
+                <span class="font-semibold text-slate-400 uppercase">Traffic Delay Coefficient</span>
+                <span id="admin-traffic-value" class="text-indigo-400 font-bold">0m</span>
+              </div>
+              <input type="range" id="admin-traffic" min="0" max="15" value="0" class="w-full h-1.5 bg-slate-900 rounded-lg appearance-none cursor-pointer accent-indigo-600" />
+              <div class="text-[10px] text-slate-500">Adds specified flat delay (minutes) between every single route stop.</div>
+            </div>
+          </div>
+          <!-- Vehicle breakdowns injector -->
+          <div class="glass-panel p-5 rounded-xl border border-white/5 space-y-5">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display flex items-center gap-2">
+              <i class="fas fa-tools text-indigo-400"></i> Fleet Failures & Breakdown
+            </h3>
+            <p class="text-xs text-slate-400">
+              Toggle mechanical failures on active buses. Broken down buses stop immediately, disappear from tracking, and are omitted from routing calculations.
+            </p>
+            <div class="space-y-3">
+              <div class="space-y-1.5">
+                <label for="admin-bus-dropdown" class="text-xs font-semibold text-slate-400 uppercase">Select Target Vehicle</label>
+                <select id="admin-bus-dropdown" class="w-full glass-input text-sm">
+                  <!-- Options injected dynamically -->
+                </select>
+              </div>
+              <button id="admin-trigger-breakdown" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-semibold py-2 px-4 rounded-lg text-sm transition shadow-lg shadow-rose-600/10">
+                Toggle Disruption Status
+              </button>
+            </div>
+          </div>
+          <!-- Alert billboard injector card -->
+          <div class="md:col-span-2 glass-panel p-5 rounded-xl border border-white/5 space-y-4">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider font-display flex items-center gap-2">
+              <i class="fas fa-bullhorn text-indigo-400"></i> Broadcast System Alert Banner
+            </h3>
+            <p class="text-xs text-slate-400">
+              Broadcast urgent notifications to the ticker ribbon displayed at the top of passenger interfaces.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-3">
+              <input type="text" id="admin-alert-text" placeholder="Enter emergency alert text (e.g., Heavy congestion on West highway due to accident)..." class="flex-1 glass-input text-sm" />
+              <div class="flex gap-2">
+                <button id="admin-submit-alert" class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 px-5 rounded-lg text-sm transition shadow-lg shadow-indigo-600/10 shrink-0">
+                  Broadcast Alert
+                </button>
+                <button id="admin-clear-alerts" class="bg-slate-900 hover:bg-slate-800 border border-white/10 text-slate-300 font-semibold py-2.5 px-4 rounded-lg text-sm transition shrink-0">
+                  Clear Banner
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <!-- MOBILE BOTTOM NAVIGATION (Tab bar) -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-[#0E1322]/90 backdrop-blur-lg border-t border-white/5 flex justify-around items-center z-30 px-2 shadow-2xl">
+      <a href="#" data-target="dashboard-view" class="mobile-nav-link text-indigo-400 flex flex-col items-center gap-1 focus:outline-none">
+        <i class="fas fa-chart-line text-lg"></i>
+        <span class="text-[9px] font-medium">Dashboard</span>
+      </a>
+      <a href="#" data-target="map-view" class="mobile-nav-link text-slate-400 flex flex-col items-center gap-1 focus:outline-none">
+        <i class="fas fa-map-marked-alt text-lg"></i>
+        <span class="text-[9px] font-medium">Map</span>
+      </a>
+      <a href="#" data-target="optimizer-view" class="mobile-nav-link text-slate-400 flex flex-col items-center gap-1 focus:outline-none">
+        <i class="fas fa-route text-lg"></i>
+        <span class="text-[9px] font-medium">Optimizer</span>
+      </a>
+      <a href="#" data-target="schedules-view" class="mobile-nav-link text-slate-400 flex flex-col items-center gap-1 focus:outline-none">
+        <i class="fas fa-clock text-lg"></i>
+        <span class="text-[9px] font-medium">Schedules</span>
+      </a>
+      <a href="#" data-target="admin-view" class="mobile-nav-link text-slate-400 flex flex-col items-center gap-1 focus:outline-none">
+        <i class="fas fa-sliders-h text-lg"></i>
+        <span class="text-[9px] font-medium">Admin</span>
+      </a>
+    </nav>
+    <!-- NOTIFICATION TOAST OVERLAYS -->
+    <div id="notification-toast-container" class="absolute top-4 right-4 z-50 pointer-events-none flex flex-col items-end">
+      <!-- Toasts inserted dynamically by addNotification() -->
+    </div>
+  </div>
+  <!-- Leaflet Map Script JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <!-- Core Javascript code -->
+  <script src="app.js"></script>
+</body>
+</html>
